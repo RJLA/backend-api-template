@@ -1,3 +1,9 @@
+"""Integration fixtures — everything here needs Docker (Testcontainers).
+
+Unit tests under tests/unit/ deliberately do not share these fixtures,
+so `pytest tests/unit` runs without Docker.
+"""
+
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -7,6 +13,7 @@ from testcontainers.postgres import PostgresContainer
 from yoyo import get_backend, read_migrations
 
 from app.main import app
+from app.middleware.rate_limit import limiter
 
 
 @pytest.fixture(scope="session")
@@ -19,10 +26,7 @@ def postgres():
 def db_url(postgres: PostgresContainer) -> str:
     host = postgres.get_container_host_ip()
     port = postgres.get_exposed_port(5432)
-    return (
-        f"postgresql://{postgres.username}:{postgres.password}"
-        f"@{host}:{port}/{postgres.dbname}"
-    )
+    return f"postgresql://{postgres.username}:{postgres.password}@{host}:{port}/{postgres.dbname}"
 
 
 @pytest.fixture(scope="session")
@@ -35,8 +39,6 @@ def apply_migrations(db_url: str) -> None:
 
 @pytest_asyncio.fixture(scope="session")
 async def pool(db_url: str, apply_migrations: None) -> AsyncConnectionPool:  # type: ignore[type-arg]
-    conninfo = db_url.replace("postgresql://", "host=").replace("@", " host=")
-    # Use psycopg3 conninfo format derived from the URL components.
     from urllib.parse import urlparse
 
     parsed = urlparse(db_url)
@@ -49,7 +51,8 @@ async def pool(db_url: str, apply_migrations: None) -> AsyncConnectionPool:  # t
         conninfo=psycopg_conninfo,
         min_size=1,
         max_size=5,
-        kwargs={"row_factory": dict_row},
+        # Mirrors the app pool (src/app/db/pool.py) — autocommit + dict rows.
+        kwargs={"row_factory": dict_row, "autocommit": True},
         open=False,
     )
     await test_pool.open()
@@ -59,6 +62,9 @@ async def pool(db_url: str, apply_migrations: None) -> AsyncConnectionPool:  # t
 
 @pytest_asyncio.fixture
 async def client(pool: AsyncConnectionPool) -> AsyncClient:  # type: ignore[type-arg]
+    # Rate limiting is off by default so unrelated tests never trip 429s;
+    # the dedicated rate-limit test re-enables it explicitly.
+    limiter.enabled = False
     app.state.pool = pool
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c

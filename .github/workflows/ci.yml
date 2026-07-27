@@ -32,6 +32,11 @@ jobs:
       - name: Type check
         run: mypy src/
 
+      - name: Dependency audit
+        run: |
+          uv pip install pip-audit --system
+          pip-audit --skip-editable
+
   test:
     name: Tests
     runs-on: ubuntu-latest

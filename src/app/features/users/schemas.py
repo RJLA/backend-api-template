@@ -1,7 +1,9 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
+
+from app.shared.schemas import NormalizedEmail
 
 
 class UserRow(BaseModel):
@@ -24,5 +26,5 @@ class UserResponse(BaseModel):
 
 
 class UpdateUserRequest(BaseModel):
-    email: EmailStr | None = None
+    email: NormalizedEmail | None = None
     full_name: str | None = None

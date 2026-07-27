@@ -31,8 +31,11 @@ Database    (Postgres via AsyncConnectionPool)
 - **Parameterized queries only.** Use `%s` placeholders. String-interpolating
   user-controlled values into SQL is forbidden.
 - **Per-request connection via DI.** The `get_connection` dependency (`src/app/db/dependencies.py`)
-  yields a connection from the pool; `.connection()` auto-commits on success and
-  rolls back on exception.
+  yields a connection from the pool.
+- **Autocommit + explicit transactions** (ADR-0006). Connections run in autocommit
+  mode so writes commit inside the request, not after the response. Multi-statement
+  writes that must be atomic are wrapped in `async with conn.transaction()` in the
+  service layer.
 
 ## API Responses
 
@@ -68,9 +71,13 @@ Repository methods return new row objects. Services derive new state from old + 
 ## Security
 
 - No hardcoded secrets. All configuration via environment variables.
-- JWT access tokens (short-lived) + refresh tokens (stored in DB for revocation).
-- Passwords hashed with bcrypt via passlib.
+- JWT access tokens (short-lived, PyJWT) + refresh tokens (stored hashed in DB,
+  rotated on use, revocable via logout).
+- Passwords hashed with bcrypt (the `bcrypt` package directly — no passlib).
+- Auth endpoints are rate-limited per IP (ADR-0005); production deployments add
+  proxy-level limiting on top.
 - All user input validated at the route layer via Pydantic before entering services.
+- Emails are normalized to lowercase at the schema boundary (`NormalizedEmail`).
 
 ## Code Style
 

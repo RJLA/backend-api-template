@@ -2,9 +2,8 @@
 Integration tests for the users feature.
 Derived from specs/0001-auth-user-crud/spec.md acceptance criteria.
 """
-import pytest
-from httpx import AsyncClient
 
+from httpx import AsyncClient
 
 REGISTER_URL = "/auth/register"
 ME_URL = "/users/me"
@@ -88,9 +87,7 @@ async def test_update_own_profile(client: AsyncClient) -> None:
 
 async def test_update_another_users_profile_returns_403(client: AsyncClient) -> None:
     token_a = await _register_and_token(client)
-    token_b = await _register_and_token(
-        client, {**PAYLOAD, "email": "other@example.com"}
-    )
+    token_b = await _register_and_token(client, {**PAYLOAD, "email": "other@example.com"})
 
     me_b = await client.get(ME_URL, headers={"Authorization": f"Bearer {token_b}"})
     user_b_id = me_b.json()["data"]["id"]
@@ -101,3 +98,19 @@ async def test_update_another_users_profile_returns_403(client: AsyncClient) -> 
         headers={"Authorization": f"Bearer {token_a}"},
     )
     assert response.status_code == 403
+
+
+async def test_update_email_to_taken_email_returns_409(client: AsyncClient) -> None:
+    token = await _register_and_token(client)
+    await _register_and_token(client, {**PAYLOAD, "email": "taken@example.com"})
+
+    me = await client.get(ME_URL, headers={"Authorization": f"Bearer {token}"})
+    user_id = me.json()["data"]["id"]
+
+    response = await client.patch(
+        f"{USERS_URL}/{user_id}",
+        json={"email": "taken@example.com"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 409
+    assert response.json()["success"] is False

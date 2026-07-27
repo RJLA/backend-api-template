@@ -75,12 +75,14 @@ src/app/
 │   ├── exceptions.py          AppError, NotFoundError, ConflictError, …
 │   └── schemas.py             APIResponse[T], PaginatedAPIResponse[T]
 ├── middleware/
-│   └── error_handler.py       Global AppError → JSON; 500 fallback
+│   ├── error_handler.py       All errors → envelope (AppError, validation, HTTP, 500)
+│   ├── rate_limit.py          slowapi limiter (auth endpoints, per-IP)
+│   └── request_id.py          X-Request-ID + structured access log
 ├── logging/
 │   └── __init__.py            configure_logging (structlog JSON)
 └── features/
     ├── health/router.py        GET /health
-    ├── auth/                   register · login · refresh · get_current_user dep
+    ├── auth/                   register · login · refresh · logout · get_current_user dep
     └── users/                  /users/me · list · get · patch (reference slice)
 
 migrations/                    yoyo migration files (0001_*.py …)
@@ -126,3 +128,5 @@ See `docs/adr/` for the full reasoning behind:
 - `0002` — Raw SQL, no ORM
 - `0003` — yoyo-migrations
 - `0004` — Testcontainers for integration tests
+- `0005` — Auth slice scope (what ships vs. what each project adds)
+- `0006` — Autocommit + explicit transactions (no commit-after-response)

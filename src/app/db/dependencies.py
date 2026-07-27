@@ -5,13 +5,13 @@ from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
 
-def get_pool(request: Request) -> AsyncConnectionPool:  # type: ignore[type-arg]
+def get_pool(request: Request) -> AsyncConnectionPool:
     return request.app.state.pool  # type: ignore[no-any-return]
 
 
 async def get_connection(
     request: Request,
-) -> AsyncGenerator[AsyncConnection, None]:  # type: ignore[type-arg]
-    pool: AsyncConnectionPool = get_pool(request)  # type: ignore[type-arg]
+) -> AsyncGenerator[AsyncConnection, None]:
+    pool: AsyncConnectionPool = get_pool(request)
     async with pool.connection() as conn:
         yield conn

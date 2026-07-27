@@ -9,6 +9,8 @@ from app.db.pool import close_pool, open_pool
 from app.features.health.router import router as health_router
 from app.logging import configure_logging
 from app.middleware.error_handler import register_exception_handlers
+from app.middleware.rate_limit import register_rate_limiting
+from app.middleware.request_id import register_request_context
 
 logger = structlog.get_logger()
 
@@ -30,6 +32,8 @@ app = FastAPI(
 )
 
 register_exception_handlers(app)
+register_rate_limiting(app)
+register_request_context(app)
 
 app.include_router(health_router, prefix="/health", tags=["health"])
 

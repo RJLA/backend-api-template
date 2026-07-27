@@ -15,7 +15,7 @@ _bearer = HTTPBearer()
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(_bearer),
-    conn: AsyncConnection = Depends(get_connection),  # type: ignore[type-arg]
+    conn: AsyncConnection = Depends(get_connection),
 ) -> UserRow:
     service = AuthService(conn)
     user_id = await service.decode_access_token(credentials.credentials)

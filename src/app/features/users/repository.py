@@ -7,7 +7,7 @@ from app.shared.exceptions import ConflictError
 
 
 class UserRepository:
-    def __init__(self, conn: AsyncConnection) -> None:  # type: ignore[type-arg]
+    def __init__(self, conn: AsyncConnection) -> None:
         self._conn = conn
 
     async def find_by_email(self, email: str) -> UserRow | None:
@@ -16,7 +16,7 @@ class UserRepository:
             (email,),
         )
         row = await result.fetchone()
-        return UserRow.model_validate(dict(row)) if row else None  # type: ignore[arg-type]
+        return UserRow.model_validate(dict(row)) if row else None
 
     async def find_by_id(self, user_id: UUID) -> UserRow | None:
         result = await self._conn.execute(
@@ -24,7 +24,7 @@ class UserRepository:
             (user_id,),
         )
         row = await result.fetchone()
-        return UserRow.model_validate(dict(row)) if row else None  # type: ignore[arg-type]
+        return UserRow.model_validate(dict(row)) if row else None
 
     async def create(self, email: str, full_name: str, hashed_password: str) -> UserRow:
         # Guards against a race between the service's find_by_email check and this insert.
@@ -40,7 +40,8 @@ class UserRepository:
         except errors.UniqueViolation as exc:
             raise ConflictError(f"An account with email '{email}' already exists") from exc
         row = await result.fetchone()
-        return UserRow.model_validate(dict(row))  # type: ignore[arg-type]
+        assert row is not None  # INSERT ... RETURNING always yields a row
+        return UserRow.model_validate(dict(row))
 
     async def update(self, user_id: UUID, **fields: object) -> UserRow | None:
         if not fields:
@@ -50,12 +51,15 @@ class UserRepository:
         set_clause = ", ".join(f"{k} = %s" for k in fields)
         values = [*fields.values(), user_id]
 
-        result = await self._conn.execute(
-            f"UPDATE users SET {set_clause}, updated_at = NOW() WHERE id = %s RETURNING *",
-            values,
-        )
+        try:
+            result = await self._conn.execute(
+                f"UPDATE users SET {set_clause}, updated_at = NOW() WHERE id = %s RETURNING *",
+                values,
+            )
+        except errors.UniqueViolation as exc:
+            raise ConflictError("Email is already in use") from exc
         row = await result.fetchone()
-        return UserRow.model_validate(dict(row)) if row else None  # type: ignore[arg-type]
+        return UserRow.model_validate(dict(row)) if row else None
 
     async def find_all(self, limit: int = 20, offset: int = 0) -> list[UserRow]:
         result = await self._conn.execute(
@@ -63,9 +67,9 @@ class UserRepository:
             (limit, offset),
         )
         rows = await result.fetchall()
-        return [UserRow.model_validate(dict(r)) for r in rows]  # type: ignore[arg-type]
+        return [UserRow.model_validate(dict(r)) for r in rows]
 
     async def count(self) -> int:
         result = await self._conn.execute("SELECT COUNT(*) AS count FROM users")
         row = await result.fetchone()
-        return int(row["count"]) if row else 0  # type: ignore[index]
+        return int(dict(row)["count"]) if row else 0

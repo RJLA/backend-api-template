@@ -5,7 +5,7 @@ from psycopg import AsyncConnection
 
 
 class RefreshTokenRepository:
-    def __init__(self, conn: AsyncConnection) -> None:  # type: ignore[type-arg]
+    def __init__(self, conn: AsyncConnection) -> None:
         self._conn = conn
 
     async def create(self, user_id: str, token_hash: str, expires_at: datetime) -> None:
@@ -20,7 +20,7 @@ class RefreshTokenRepository:
             (token_hash,),
         )
         row = await result.fetchone()
-        return dict(row) if row else None  # type: ignore[arg-type]
+        return dict(row) if row else None
 
     async def revoke(self, token_hash: str) -> None:
         await self._conn.execute(
@@ -31,5 +31,12 @@ class RefreshTokenRepository:
     async def revoke_all_for_user(self, user_id: str) -> None:
         await self._conn.execute(
             "DELETE FROM refresh_tokens WHERE user_id = %s",
+            (user_id,),
+        )
+
+    async def delete_expired_for_user(self, user_id: str) -> None:
+        # Called on every token issue so expired rows never accumulate.
+        await self._conn.execute(
+            "DELETE FROM refresh_tokens WHERE user_id = %s AND expires_at < NOW()",
             (user_id,),
         )

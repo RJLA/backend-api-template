@@ -51,7 +51,7 @@ class WidgetRow(BaseModel):
     id: UUID
     name: str
     owner_id: UUID
-    secret_field: str          # never exposed to the API
+    secret_field: str  # never exposed to the API
     created_at: datetime
     updated_at: datetime
 
@@ -93,9 +93,7 @@ class WidgetRepository:
         self._conn = conn
 
     async def find_by_id(self, widget_id: UUID) -> WidgetRow | None:
-        result = await self._conn.execute(
-            "SELECT * FROM widgets WHERE id = %s", (widget_id,)
-        )
+        result = await self._conn.execute("SELECT * FROM widgets WHERE id = %s", (widget_id,))
         row = await result.fetchone()
         return WidgetRow.model_validate(dict(row)) if row else None
 
@@ -136,9 +134,9 @@ class WidgetService:
         self, widget_id: UUID, requester_id: UUID, body: UpdateWidgetRequest
     ) -> WidgetRow:
         widget = await self.get_by_id(widget_id)
-        if widget.owner_id != requester_id:            # authorization lives here
+        if widget.owner_id != requester_id:  # authorization lives here
             raise ForbiddenError("You can only modify your own widgets")
-        fields = body.model_dump(exclude_none=True)    # only provided fields
+        fields = body.model_dump(exclude_none=True)  # only provided fields
         updated = await self._repo.update(widget_id, **fields)
         if not updated:
             raise NotFoundError("Widget", str(widget_id))
@@ -213,6 +211,7 @@ In `src/app/main.py`, add:
 
 ```python
 from app.features.widgets.router import router as widgets_router
+
 app.include_router(widgets_router, prefix="/widgets", tags=["widgets"])
 ```
 
@@ -233,13 +232,15 @@ Add `migrations/NNNN_add_widgets.py` with `apply` + `rollback` steps (rollback i
 APIResponse(success=True, data=WidgetResponse(...))
 
 # Error (produced automatically by the global handler — you rarely build this by hand)
-{ "success": False, "data": None, "error": "message" }
+{"success": False, "data": None, "error": "message"}
 
 # Paginated list
 PaginatedAPIResponse(
     success=True,
     data=[WidgetResponse(...), ...],
-    total=total, page=page, limit=limit,
+    total=total,
+    page=page,
+    limit=limit,
 )
 ```
 

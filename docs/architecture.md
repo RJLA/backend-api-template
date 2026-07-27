@@ -12,7 +12,8 @@ Current system map. Update this file in the same PR as any feature that changes 
 | Async DB driver | psycopg3 (psycopg[binary,pool]) |
 | Database | PostgreSQL 16 |
 | Migrations | yoyo-migrations (Python migration files) |
-| Auth | JWT (python-jose) + bcrypt (passlib) |
+| Auth | JWT (PyJWT) + bcrypt (direct) |
+| Rate limiting | slowapi (per-IP, auth endpoints) |
 | Config | pydantic-settings (env-based) |
 | Logging | structlog (JSON output) |
 | Testing | pytest-asyncio + Testcontainers (real Postgres) |
@@ -32,10 +33,12 @@ src/app/
 │
 ├── shared/
 │   ├── exceptions.py       AppError hierarchy (NotFoundError, ConflictError, …)
-│   └── schemas.py          APIResponse[T], PaginatedAPIResponse[T]
+│   └── schemas.py          APIResponse[T], PaginatedAPIResponse[T], NormalizedEmail
 │
 ├── middleware/
-│   └── error_handler.py    Global AppError → JSON; unhandled Exception → 500
+│   ├── error_handler.py    AppError / validation / HTTP errors → envelope; 500 fallback
+│   ├── rate_limit.py       slowapi limiter + envelope 429 handler
+│   └── request_id.py       X-Request-ID binding + structured access log
 │
 ├── logging/
 │   └── __init__.py         configure_logging() — structlog JSON setup
@@ -46,10 +49,10 @@ src/app/
     │
     ├── auth/               [reference feature]
     │   ├── schemas.py      RegisterRequest, LoginRequest, RefreshRequest, TokenResponse
-    │   ├── repository.py   RefreshTokenRepository (create, find_by_hash, revoke)
-    │   ├── service.py      AuthService (register, login, refresh, decode_access_token)
+    │   ├── repository.py   RefreshTokenRepository (create, find_by_hash, revoke, cleanup)
+    │   ├── service.py      AuthService (register, login, refresh, logout, decode_access_token)
     │   ├── dependencies.py get_current_user — HTTPBearer → UserRow
-    │   └── router.py       POST /auth/register, /auth/login, /auth/refresh
+    │   └── router.py       POST /auth/register, /auth/login, /auth/refresh, /auth/logout
     │
     └── users/              [reference feature]
         ├── schemas.py      UserRow (DB row), UserResponse (API), UpdateUserRequest
@@ -78,7 +81,7 @@ refresh_tokens
   token_hash  VARCHAR(255)  UNIQUE  NOT NULL
   expires_at  TIMESTAMPTZ  NOT NULL
   created_at  TIMESTAMPTZ  NOT NULL  DEFAULT NOW()
-  INDEX: (user_id), (token_hash)
+  INDEX: (user_id); token_hash indexed via UNIQUE constraint
 ```
 
 ---
@@ -87,18 +90,21 @@ refresh_tokens
 
 ```
 HTTP request
-  → FastAPI route (validates request body via Pydantic)
-    → get_connection dependency (pool.connection() — auto-commit/rollback)
-      → Service (business logic)
-        → Repository (parameterized SQL)
-          → Postgres
-        ← UserRow / domain result
-      ← domain result
-    ← APIResponse[T]
-  ← JSON response
+  → request_id middleware (binds X-Request-ID into structlog context)
+    → rate limiter (auth endpoints, per-IP)
+      → FastAPI route (validates request body via Pydantic)
+        → get_connection dependency (pooled connection, autocommit — ADR-0006)
+          → Service (business logic; wraps atomic multi-writes in conn.transaction())
+            → Repository (parameterized SQL)
+              → Postgres
+            ← UserRow / domain result
+          ← domain result
+        ← APIResponse[T]
+  ← JSON response (+ X-Request-ID header, request_completed log line)
 ```
 
-Errors bubble up to the global exception handler in `middleware/error_handler.py`.
+All errors — domain (`AppError`), validation, HTTP, and unhandled — are converted
+to the response envelope by the handlers in `middleware/error_handler.py`.
 
 ---
 
@@ -106,15 +112,22 @@ Errors bubble up to the global exception handler in `middleware/error_handler.py
 
 ```
 Register/Login → AuthService → UserRepository + RefreshTokenRepository
-              ← { access_token (JWT, 30 min), refresh_token (UUID, 7 days) }
+              ← { access_token (JWT, 30 min), refresh_token (opaque secret, 7 days) }
+                Refresh tokens are stored SHA-256-hashed; expired rows for the
+                user are deleted on every issue.
 
 Protected route → HTTPBearer extracts token
                → AuthService.decode_access_token → user_id
-               → UserRepository.find_by_id → UserRow
+               → UserRepository.find_by_id → UserRow (must be active)
                → handler receives UserRow as current_user
 
-Refresh → RefreshTokenRepository.find_by_hash → verify expiry → revoke → issue new pair
+Refresh → find_by_hash → verify expiry → verify user still active
+        → revoke old token → issue new pair   (single transaction)
+
+Logout  → revoke presented refresh token (idempotent)
 ```
+
+Scope boundary (what auth deliberately does NOT include): see `docs/adr/0005-auth-slice-scope.md`.
 
 ---
 

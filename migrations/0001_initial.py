@@ -23,8 +23,8 @@ steps = [
             created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
 
-        CREATE INDEX idx_refresh_tokens_user_id   ON refresh_tokens(user_id);
-        CREATE INDEX idx_refresh_tokens_token_hash ON refresh_tokens(token_hash);
+        -- token_hash already has an index via its UNIQUE constraint.
+        CREATE INDEX idx_refresh_tokens_user_id ON refresh_tokens(user_id);
         """,
         rollback="""
         DROP TABLE IF EXISTS refresh_tokens;

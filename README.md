@@ -14,7 +14,7 @@ Clone this to start a new service, or use it as the reference pattern for featur
 | Database driver | psycopg3 async pools (raw SQL, no ORM) |
 | Database | PostgreSQL 16 |
 | Migrations | yoyo-migrations |
-| Auth | JWT (python-jose) + bcrypt |
+| Auth | JWT (PyJWT) + bcrypt · rotating refresh tokens · rate-limited (slowapi) |
 | Config | pydantic-settings (env-based) |
 | Logging | structlog (JSON) |
 | Testing | pytest-asyncio + Testcontainers |

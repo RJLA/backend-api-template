@@ -23,7 +23,7 @@ async def get_me(
 async def list_users(
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=20, ge=1, le=100),
-    conn: AsyncConnection = Depends(get_connection),  # type: ignore[type-arg]
+    conn: AsyncConnection = Depends(get_connection),
     _: UserRow = Depends(get_current_user),
 ) -> PaginatedAPIResponse[UserResponse]:
     users, total = await UserService(conn).list_users(page=page, limit=limit)
@@ -39,7 +39,7 @@ async def list_users(
 @router.get("/{user_id}", response_model=APIResponse[UserResponse])
 async def get_user(
     user_id: UUID,
-    conn: AsyncConnection = Depends(get_connection),  # type: ignore[type-arg]
+    conn: AsyncConnection = Depends(get_connection),
     _: UserRow = Depends(get_current_user),
 ) -> APIResponse[UserResponse]:
     user = await UserService(conn).get_by_id(user_id)
@@ -50,7 +50,7 @@ async def get_user(
 async def update_user(
     user_id: UUID,
     body: UpdateUserRequest,
-    conn: AsyncConnection = Depends(get_connection),  # type: ignore[type-arg]
+    conn: AsyncConnection = Depends(get_connection),
     current_user: UserRow = Depends(get_current_user),
 ) -> APIResponse[UserResponse]:
     user = await UserService(conn).update(user_id, current_user.id, body)

@@ -11,11 +11,11 @@ dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.30.0",
     "psycopg[binary,pool]>=3.2.0",
-    "pydantic>=2.9.0",
+    "pydantic[email]>=2.9.0",
     "pydantic-settings>=2.6.0",
-    "python-jose[cryptography]>=3.3.0",
-    "passlib[bcrypt]>=1.7.4",
-    "python-multipart>=0.0.12",
+    "pyjwt>=2.9.0",
+    "bcrypt>=4.2.0",
+    "slowapi>=0.1.9",
     "yoyo-migrations>=8.2.0",
     "structlog>=24.4.0",
 ]
@@ -27,11 +27,9 @@ dev = [
     "pytest-cov>=6.0.0",
     "httpx>=0.27.0",
     "testcontainers[postgres]>=4.8.0",
-    "ruff>=0.7.0",
+    "ruff>=0.16.0",
     "mypy>=1.13.0",
     "pre-commit>=4.0.0",
-    "types-passlib>=1.7.7",
-    "types-python-jose>=3.3.4",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -44,6 +42,10 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "B", "C4", "PT", "RUF", "UP"]
 ignore = ["E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's DI idiom calls Depends/Query in argument defaults by design.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]

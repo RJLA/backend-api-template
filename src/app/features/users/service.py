@@ -8,7 +8,7 @@ from app.shared.exceptions import ForbiddenError, NotFoundError
 
 
 class UserService:
-    def __init__(self, conn: AsyncConnection) -> None:  # type: ignore[type-arg]
+    def __init__(self, conn: AsyncConnection) -> None:
         self._repo = UserRepository(conn)
 
     async def get_by_id(self, user_id: UUID) -> UserRow:
@@ -23,9 +23,7 @@ class UserService:
         total = await self._repo.count()
         return users, total
 
-    async def update(
-        self, user_id: UUID, requester_id: UUID, body: UpdateUserRequest
-    ) -> UserRow:
+    async def update(self, user_id: UUID, requester_id: UUID, body: UpdateUserRequest) -> UserRow:
         if user_id != requester_id:
             raise ForbiddenError("You can only update your own profile")
         fields = body.model_dump(exclude_none=True)

@@ -1,4 +1,5 @@
 """Apply pending yoyo migrations. Run before starting the app in production."""
+
 import sys
 from pathlib import Path
 

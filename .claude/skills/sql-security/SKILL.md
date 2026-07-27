@@ -31,9 +31,8 @@ For any resource with an owner, defend in the query too:
 ```python
 # WEAK — relies entirely on a caller that might forget
 async def find_by_id(self, order_id: UUID) -> OrderRow | None:
-    result = await self._conn.execute(
-        "SELECT * FROM orders WHERE id = %s", (order_id,)
-    )
+    result = await self._conn.execute("SELECT * FROM orders WHERE id = %s", (order_id,))
+
 
 # STRONG — the query cannot return another tenant's row, ever
 async def find_by_id(self, order_id: UUID, owner_id: UUID) -> OrderRow | None:
@@ -50,6 +49,7 @@ The same applies to `UPDATE`/`DELETE`, where the consequence is worse:
 ```python
 # Scoping in the WHERE clause makes a missing check impossible, not merely unlikely.
 "UPDATE orders SET status = %s WHERE id = %s AND user_id = %s RETURNING *"
+
 "DELETE FROM orders WHERE id = %s AND user_id = %s"
 ```
 
@@ -85,6 +85,7 @@ await self._conn.execute(query, (limit,))
 ```python
 _SORTABLE = frozenset({"created_at", "updated_at", "email"})
 
+
 def _sort_column(requested: str) -> sql.Identifier:
     if requested not in _SORTABLE:
         raise ValidationError(f"Cannot sort by '{requested}'")
@@ -115,6 +116,7 @@ Escape the metacharacters:
 ```python
 def _escape_like(term: str) -> str:
     return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
 
 await self._conn.execute(
     "SELECT * FROM users WHERE full_name ILIKE %s ESCAPE '\\' LIMIT %s",

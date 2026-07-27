@@ -120,21 +120,25 @@ async def update(self, entity_id: UUID, **fields: object) -> <Name>Row | None:
 
 ---
 
-## Transactions
+## Transactions — autocommit + explicit blocks (ADR-0006)
 
-The `get_connection` dependency uses `pool.connection()`, which **auto-commits on success and rolls back on exception** — so a single request is already one implicit transaction. You do NOT need explicit transactions for single-statement handlers.
+The pool opens every connection with **`autocommit=True`** (`src/app/db/pool.py`). This is deliberate, not an oversight:
 
-Use an explicit transaction only when a service performs **multiple writes that must be atomic**:
+- A single statement commits **immediately, inside the request**. Without autocommit, psycopg would commit when the connection returns to the pool — which FastAPI runs *after* the response is sent, so a failed commit would follow a 2xx the client already received.
+- There is **no implicit request-wide transaction**. If several writes must succeed or fail together, that atomicity must be declared in the service layer:
 
 ```python
 # In the service layer, when several repository calls must succeed or fail together:
-async with conn.transaction():
+async with self._conn.transaction():
     await repo_a.create(...)
     await repo_b.update(...)
-    # If either raises, both roll back.
+    # If either raises, both roll back. Commit happens at block exit —
+    # still inside the request, before the response is serialized.
 ```
 
-Nested `conn.transaction()` blocks become savepoints automatically.
+`conn.transaction()` works on an autocommit connection — it opens an explicit transaction for the block. Nested blocks become savepoints automatically. See `AuthService.register/login/refresh` for the reference pattern.
+
+**Rule:** a repository method never opens a transaction; only services decide what is atomic.
 
 ---
 
@@ -234,6 +238,6 @@ return int(row["count"]) if row else 0
 - [ ] Single-param tuples have the trailing comma
 - [ ] Writes use `RETURNING *` instead of a follow-up SELECT
 - [ ] Rows mapped via `Model.model_validate(dict(row))`
-- [ ] psycopg errors caught and mapped to `AppError`
+- [ ] psycopg errors caught and mapped to `AppError` — including on `UPDATE`s that can hit unique constraints, not just `INSERT`s
 - [ ] No import from FastAPI or any service/route module
-- [ ] Multi-write atomicity wrapped in `async with conn.transaction()`
+- [ ] Multi-write atomicity declared in the **service** with `async with conn.transaction()` — remember connections are autocommit (ADR-0006), there is no implicit request transaction
